@@ -1,5 +1,6 @@
 package br.com.semesperanca.frontendleads.data.remote
 
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.patch
 import io.ktor.client.request.post
@@ -11,6 +12,8 @@ import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 
 sealed interface ApiResult<out T> {
     data class Success<T>(val data: T) : ApiResult<T>
@@ -26,9 +29,7 @@ internal suspend inline fun <reified T> ApiClient.get(
     path: String,
     crossinline block: io.ktor.client.request.HttpRequestBuilder.() -> Unit = {},
 ): ApiResult<T> = try {
-    val response = client.get(path) {
-        block()
-    }
+    val response = client.get(path) { block() }
     handle(response)
 } catch (t: Throwable) {
     if (t is kotlinx.coroutines.CancellationException) throw t
@@ -56,6 +57,16 @@ internal suspend inline fun <reified Req, reified Res> ApiClient.put(
     val response = client.put(path) {
         contentType(ContentType.Application.Json)
         setBody(apiJson.encodeToString(body))
+    }
+    handle(response)
+} catch (t: Throwable) {
+    if (t is kotlinx.coroutines.CancellationException) throw t
+    ApiResult.Error("Sem conexão com o servidor")
+}
+
+internal suspend fun ApiClient.delete(path: String): ApiResult<Unit> = try {
+    val response = client.delete(path) {
+        contentType(ContentType.Application.Json)
     }
     handle(response)
 } catch (t: Throwable) {
@@ -112,13 +123,26 @@ private fun decodeErrorMessage(body: String?): String? {
     if (body.isNullOrBlank()) return null
     return try {
         val node = apiJson.parseToJsonElement(body)
-        if (node !is kotlinx.serialization.json.JsonObject) return null
-        (node["message"] ?: node["error"])?.let {
-            if (it is kotlinx.serialization.json.JsonPrimitive) {
-                it.content.takeIf { s -> s.isNotBlank() }
+        if (node !is JsonObject) return null
+
+        val fieldMessages = (node["fields"] as? JsonObject)
+            ?.values
+            ?.mapNotNull { (it as? JsonPrimitive)?.content?.takeIf { s -> s.isNotBlank() } }
+            .orEmpty()
+        val message =
+            if (fieldMessages.isNotEmpty()) {
+                fieldMessages.joinToString("; ")
             } else {
-                null
+                (node["message"] ?: node["error"])?.let {
+                    if (it is JsonPrimitive) it.content.takeIf { s -> s.isNotBlank() } else null
+                }
             }
+        if (message.orEmpty().contains("JSON parse error", ignoreCase = true) ||
+            message.orEmpty().contains("Failed to read request", ignoreCase = true)
+        ) {
+            "Dados inválidos enviados ao servidor. Confira os campos e tente novamente."
+        } else {
+            message
         }
     } catch (_: Throwable) {
         null

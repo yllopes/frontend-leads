@@ -1,9 +1,12 @@
 package br.com.semesperanca.frontendleads.presentation.leads
 
 import br.com.semesperanca.frontendleads.data.dto.LeadDto
+import kotlinx.serialization.Serializable
 
+@Serializable
 data class LeadUi(
     val id: String,
+    val realEstateAgentId: String = "",
     val name: String,
     val email: String,
     val phone: String,
@@ -15,6 +18,7 @@ data class LeadUi(
     val isFavorite: Boolean,
     val isNew: Boolean,
     val temperature: String = "",
+    val leadOrigin: String = "",
     val source: String = "",
     val receivedAt: String = "",
     val message: String = "",
@@ -43,6 +47,7 @@ fun LeadDto.toLeadUi(): LeadUi {
     }
     return LeadUi(
         id = id ?: "",
+        realEstateAgentId = realEstateAgentId.orEmpty(),
         name = name.orEmpty(),
         email = email.orEmpty(),
         phone = if (digits.isNotEmpty()) formatPhone(digits) else "",
@@ -58,6 +63,7 @@ fun LeadDto.toLeadUi(): LeadUi {
         isFavorite = false,
         isNew = false,
         temperature = temperature ?: "",
+        leadOrigin = leadOrigin ?: "",
         source = source ?: "",
         receivedAt = createdAt ?: "",
         message = message ?: "",

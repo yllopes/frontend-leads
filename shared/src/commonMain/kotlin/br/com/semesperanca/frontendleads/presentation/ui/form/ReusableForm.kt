@@ -12,11 +12,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -26,55 +25,139 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import br.com.semesperanca.frontendleads.presentation.ui.AppColors
 import br.com.semesperanca.frontendleads.presentation.ui.RoundedTextField
+import br.com.semesperanca.frontendleads.resources.Res
+import br.com.semesperanca.frontendleads.resources.arrow_drop_down
+import br.com.semesperanca.frontendleads.resources.visibility
+import br.com.semesperanca.frontendleads.resources.visibility_off
+import org.jetbrains.compose.resources.painterResource
+
+private const val GRID_COLUMNS = 12
 
 @Composable
 fun ReusableForm(
-    fields: List<FormField>,
+    sections: List<FormSection>,
     values: Map<String, String>,
     onValueChange: (key: String, value: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        fields.forEach { field ->
-            val value = values[field.key].orEmpty()
-            val hint = field.placeholder.ifBlank { field.label }
-            val placeholder = if (field.required) "$hint *" else hint
-
-            when (field.type) {
-                FormFieldType.DROPDOWN -> DropdownField(
-                    value = value,
-                    placeholder = placeholder,
-                    options = field.options,
-                    onSelect = { onValueChange(field.key, it) },
-                )
-
-                else -> RoundedTextField(
-                    value = value,
-                    onValueChange = { input ->
-                        val limited = field.maxLength?.let { input.take(it) } ?: input
-                        onValueChange(field.key, limited)
-                    },
-                    placeholder = placeholder,
-                    multiline = field.type == FormFieldType.MULTILINE,
-                    minHeight = if (field.type == FormFieldType.MULTILINE) 96 else 0,
-                    keyboardType = when (field.type) {
-                        FormFieldType.INTEGER -> KeyboardType.Number
-                        FormFieldType.DECIMAL, FormFieldType.CURRENCY -> KeyboardType.Decimal
-                        else -> KeyboardType.Text
-                    },
-                )
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        sections.forEach { section ->
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                section.title?.let {
+                    Text(
+                        text = it,
+                        color = AppColors.Gray500,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
+                packRows(section.fields).forEach { row ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        row.forEach { field ->
+                            Box(modifier = Modifier.weight(field.width.span.toFloat())) {
+                                FormFieldItem(
+                                    field = field,
+                                    value = values[field.key].orEmpty(),
+                                    onValueChange = onValueChange,
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
     }
 }
 
+private fun packRows(fields: List<FormField>): List<List<FormField>> {
+    val rows = mutableListOf<List<FormField>>()
+    var current = mutableListOf<FormField>()
+    var used = 0
+    fields.forEach { field ->
+        val span = field.width.span
+        if (used + span > GRID_COLUMNS && current.isNotEmpty()) {
+            rows += current
+            current = mutableListOf()
+            used = 0
+        }
+        current += field
+        used += span
+    }
+    if (current.isNotEmpty()) rows += current
+    return rows
+}
+
 @Composable
-private fun DropdownField(
+private fun FormFieldItem(
+    field: FormField,
+    value: String,
+    onValueChange: (key: String, value: String) -> Unit,
+) {
+    val hint = field.placeholder.ifBlank { field.label }
+    val placeholder = if (field.required) "$hint *" else hint
+    var passwordVisible by remember { mutableStateOf(false) }
+
+    when (field.type) {
+        FormFieldType.DROPDOWN -> DropdownField(
+            value = value,
+            placeholder = placeholder,
+            options = field.options,
+            onSelect = { onValueChange(field.key, it) },
+        )
+
+        FormFieldType.PASSWORD -> RoundedTextField(
+            value = value,
+            onValueChange = { input ->
+                val limited = field.maxLength?.let { input.take(it) } ?: input
+                onValueChange(field.key, limited)
+            },
+            placeholder = placeholder,
+            keyboardType = KeyboardType.Password,
+            visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+            trailing = {
+                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                    Icon(
+                        painter = painterResource(
+                            if (passwordVisible) Res.drawable.visibility_off else Res.drawable.visibility,
+                        ),
+                        contentDescription = if (passwordVisible) "Ocultar senha" else "Mostrar senha",
+                        tint = AppColors.Gray500,
+                    )
+                }
+            },
+        )
+
+        else -> RoundedTextField(
+            value = value,
+            onValueChange = { input ->
+                val limited = field.maxLength?.let { input.take(it) } ?: input
+                onValueChange(field.key, limited)
+            },
+            placeholder = placeholder,
+            multiline = field.type == FormFieldType.MULTILINE,
+            minHeight = if (field.type == FormFieldType.MULTILINE) 96 else 0,
+            keyboardType = when (field.type) {
+                FormFieldType.INTEGER -> KeyboardType.Number
+                FormFieldType.DECIMAL, FormFieldType.CURRENCY -> KeyboardType.Decimal
+                else -> KeyboardType.Text
+            },
+        )
+    }
+}
+
+@Composable
+internal fun DropdownField(
     value: String,
     placeholder: String,
     options: List<FormOption>,
@@ -104,7 +187,7 @@ private fun DropdownField(
                 modifier = Modifier.weight(1f),
             )
             Icon(
-                imageVector = Icons.Filled.ArrowDropDown,
+                painter = painterResource(Res.drawable.arrow_drop_down),
                 contentDescription = null,
                 tint = AppColors.Gray400,
                 modifier = Modifier.size(22.dp),
